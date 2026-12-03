@@ -6,4 +6,5 @@
 !wayback/uwsgi.ini
 !wayback/config.yaml
 !wayback/sync.py
+!wayback/wayback.py
 !web/

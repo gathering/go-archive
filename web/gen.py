@@ -51,7 +51,9 @@ def static_rules(indent):
 
 # Redirects that carry the rest of the URL use $request_uri, which is still
 # encoded as the reader sent it (with its query string): %3F and spaces stay
-# encoded, where rewrite and $uri would decode them.
+# encoded, where rewrite and $uri would decode them. The ingress in the
+# cluster merges slashes, so https:// arrives as https:/ and the redirects to
+# a whole URL put the second slash back.
 def warc_location(r, collections):
     p, t, url = r["path"], r["time"], r["url"]
     out = [f"    # {r['title']}: replayed by pywb from the {r['coll']} collection"]
@@ -59,8 +61,8 @@ def warc_location(r, collections):
     out.append(f"    location ^~ /{p}/ {{")
     if p in collections:
         out.append("        # Links pywb made when this was its own collection: /<path>/<time>/<url>")
-        out.append(f'        if ($request_uri ~ "^/{p}/([0-9]{{4,14}}[a-z_]*|\\*)/(https?:/.*)$") {{ return 301 /all/$1/$2; }}')
-        out.append(f'        if ($request_uri ~ "^/{p}/(https?:/.*)$") {{ return 301 /all/$1; }}')
+        out.append(f'        if ($request_uri ~ "^/{p}/([0-9]{{4,14}}[a-z_]*|\\*)/(https?:)/+(.*)$") {{ return 301 /all/$1/$2//$3; }}')
+        out.append(f'        if ($request_uri ~ "^/{p}/(https?:)/+(.*)$") {{ return 301 /all/$1//$2; }}')
     out.append(f'        if ($request_uri ~ "^/{p}/(.*)$") {{ return 302 /all/{t}/{url}$1; }}')
     out.append("        return 404;")
     out.append("    }")
@@ -99,7 +101,12 @@ def config(rows, web):
         extra += (f"    # Links pywb made to the {c} collection: /{c}/<time>/<url>\n"
                   f"    location = /{c} {{ return 302 /{newest['path']}/; }}\n"
                   f"    location = /{c}/ {{ return 302 /{newest['path']}/; }}\n"
-                  f'    location ^~ /{c}/ {{ if ($request_uri ~ "^/{c}/(.*)$") {{ return 301 /all/$1; }} return 404; }}\n')
+                  f"    location ^~ /{c}/ {{\n"
+                  f'        if ($request_uri ~ "^/{c}/([^/]+)/(https?:)/+(.*)$") {{ return 301 /all/$1/$2//$3; }}\n'
+                  f'        if ($request_uri ~ "^/{c}/(https?:)/+(.*)$") {{ return 301 /all/$1//$2; }}\n'
+                  f'        if ($request_uri ~ "^/{c}/(.*)$") {{ return 301 /all/$1; }}\n'
+                  f"        return 404;\n"
+                  f"    }}\n")
 
     common = snippet(web, "_common", "        ")
     out = f"""# Made from years.yaml by web/gen.py when the image is built. Do not edit.
