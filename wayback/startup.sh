@@ -14,6 +14,11 @@
 
 set -u
 
+# git writes its global config to $HOME. Running as a user without a writable
+# home (such as uid 1000 with a read-only root filesystem, HOME=/) it cannot,
+# and git lfs then quietly leaves pointer files instead of the WARCs.
+if [ -z "${HOME:-}" ] || [ ! -w "$HOME" ]; then export HOME=/tmp; fi
+
 WORKDIR=$(pwd)
 SOURCES=${SOURCES_DIR:-$WORKDIR/sources}
 COLLECTIONS=${COLLECTIONS_DIR:-$WORKDIR/collections}
@@ -74,6 +79,10 @@ for name in $ARCHIVES; do
   else
     echo "[$name] fetching from git"
     fetch_source "$name" || echo "WARN: [$name] fetch failed, using existing checkout if any"
+    if git -C "$SOURCES/go-archive-$name" lfs ls-files 2>/dev/null | grep -q '^[0-9a-f]* - '; then
+      echo "WARN: [$name] some LFS files are still pointers, not linking it"
+      continue
+    fi
     src="$SOURCES/go-archive-$name/$(collection_subpath "$name")"
   fi
 
