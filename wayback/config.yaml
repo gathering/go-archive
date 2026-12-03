@@ -8,3 +8,7 @@ index_paths: indexes
 # told apart by their URLs and times, see years.yaml.
 collections:
   all: $all
+
+# Our own fixes for replayed pages, from ./static (wayback/static/)
+inject_scripts:
+  - archive-fixes.js

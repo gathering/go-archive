@@ -7,4 +7,5 @@
 !wayback/config.yaml
 !wayback/sync.py
 !wayback/wayback.py
+!wayback/static/
 !web/
