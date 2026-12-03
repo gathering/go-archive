@@ -36,8 +36,9 @@ generateCDX: true
 combineWARCs: true
 saveState: always
 workers: 2
-# Minimal profile that includes consent answers
-profile: /crawls/profiles/tg23.tar.gz
+# Minimal profile that includes consent answers (the profile file is not in the repo, see docs/debugging.md)
+# Not mounted any more, so the crawl would fail with it:
+# profile: /crawls/profiles/tg23.tar.gz
 
 # Make "live" crawling view available at 9037
 newContext: window

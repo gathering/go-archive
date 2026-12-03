@@ -1,13 +1,12 @@
-FROM webrecorder/pywb AS builder
+ARG PYWB_VERSION=2.11.1
+FROM webrecorder/pywb:${PYWB_VERSION}
 
-RUN apt-get -y update \
-  && apt-get -y install git git-lfs
+# git and git-lfs fetch the archives in startup.sh. Installed from the
+# distribution, with git's https helper; pywb 2.11 and later ship without git.
+RUN apt-get update \
+  && apt-get install -y --no-install-recommends git git-lfs ca-certificates \
+  && rm -rf /var/lib/apt/lists/*
 
-FROM webrecorder/pywb
-
-COPY --from=builder /usr/bin/git /usr/bin/git-lfs /usr/bin/
-# Workaround for: https://github.com/moby/moby/issues/37965
-RUN true
 COPY ./wayback/startup.sh /
 COPY ./wayback/config.yaml /webarchive/config.yaml
 
