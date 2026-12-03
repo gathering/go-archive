@@ -1,7 +1,6 @@
 # One image for pywb (the default command) and for the sync
 # (command: python3 /app/sync.py).
-ARG PYWB_VERSION=2.11.1
-FROM webrecorder/pywb:${PYWB_VERSION}
+FROM webrecorder/pywb:2.11.1@sha256:a54389fc776f329660abe1b54d09caf16e7f4643344c0d2684f782b9dd0e5e19
 
 # git and git-lfs for sync.py
 RUN apt-get update \
@@ -9,7 +8,6 @@ RUN apt-get update \
   && rm -rf /var/lib/apt/lists/*
 
 COPY ./wayback/uwsgi.ini ./wayback/config.yaml ./wayback/sync.py ./years.tsv /app/
-COPY ./wayback/legacy-config.yaml /webarchive/config.yaml
 
 # Runs as any user, also with a read-only root filesystem. The image's
 # /docker-entrypoint.sh is not used: it needs root for useradd and su.

@@ -1,0 +1,25 @@
+# Weekly PRs for the GitHub Actions, the images in the Dockerfiles and the
+# crawler image in docker-compose.yml. Images are pinned by digest, so a
+# rebuild of the same tag (often a security fix) comes as an update too.
+version: 2
+updates:
+  - package-ecosystem: github-actions
+    directory: /
+    schedule:
+      interval: weekly
+    groups:
+      actions:
+        patterns: ["*"]
+
+  - package-ecosystem: docker
+    directories: [/wayback, /web]
+    schedule:
+      interval: weekly
+    groups:
+      images:
+        patterns: ["*"]
+
+  - package-ecosystem: docker-compose
+    directory: /
+    schedule:
+      interval: weekly

@@ -4,6 +4,5 @@
 !years.tsv
 !wayback/uwsgi.ini
 !wayback/config.yaml
-!wayback/legacy-config.yaml
 !wayback/sync.py
 !web/
