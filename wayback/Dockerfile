@@ -8,7 +8,7 @@ RUN apt-get update \
   && rm -rf /var/lib/apt/lists/*
 
 COPY ./wayback/uwsgi.ini ./wayback/config.yaml ./wayback/sync.py ./wayback/wayback.py ./years.yaml ./years.py /app/
-COPY ./wayback/static/ /app/static/
+COPY ./wayback/static/ ./web/tglogo-color.png /app/static/
 
 # Runs as any user, also with a read-only root filesystem. The image's
 # /docker-entrypoint.sh is not used: it needs root for useradd and su.

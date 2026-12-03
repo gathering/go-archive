@@ -145,6 +145,8 @@ Three parts, the same locally (`docker-compose.yml`) and on archive.tg.no:
   volume. Collection `all` searches every collection. It adds `wayback/static/archive-fixes.js`
   to every replayed page: on gathering.org (TG21 to TG24) links load whole
   pages, which replay, and the cookie question is answered.
+  Its banner shows The Gathering's logo, which links to the front page
+  (`ui` in `wayback/config.yaml`).
 - **sync** (the pywb image, `python3 /app/sync.py`): fills the data volume from
   the repos in `years.yaml` and builds the WARC indexes. It reads a repo only
   when its newest commit or the year's rules changed. Static years leave out

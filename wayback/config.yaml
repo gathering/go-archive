@@ -12,3 +12,13 @@ collections:
 # Our own fixes for replayed pages, from ./static (wayback/static/)
 inject_scripts:
   - archive-fixes.js
+
+# The banner above replayed pages: The Gathering's logo, linking to the
+# archive's front page, on the front page's dark colours (the logo's text is
+# white). The logo is web/tglogo-color.png, copied by the Dockerfile.
+ui:
+  logo: tglogo-color.png
+  logo_home_url: /
+  navbar_background_hex: '212529'
+  navbar_color_hex: 'f8f9fa'
+  navbar_light_buttons: true
