@@ -39,7 +39,8 @@ Usage:
   ./archive crawl status [WORKDIR]           Show progress of one crawl, or list all
   ./archive publish WORKDIR [--collection NAME] [--force]
                                              Copy WARCs and the crawl record from a finished
-                                             crawl into $ARCHIVE_DIR/<collection>
+                                             crawl into $ARCHIVE_DIR/<collection> (default:
+                                             the collection of the crawl's config)
                                              (--force: also publish an unfinished crawl)
 
 Examples:
@@ -49,7 +50,8 @@ Examples:
   ./archive crawl resume
   ./archive publish work/20261121-1200-tg27-opening
 
-Settings are read from .env (copy env.example): ARCHIVE_DIR, ARCHIVES, GITHUB_TOKEN.
+Settings are read from .env (copy env.example): ARCHIVE_DIR, ARCHIVES, GITHUB_TOKEN,
+ALLOW_LFS_DOWNLOAD.
 USAGE
 }
 
@@ -298,7 +300,7 @@ cmd_status() {
 
 cmd_publish() {
   local dir=${1:-}; shift || true
-  local collection=tgno force=0
+  local collection="" force=0
   while [ $# -gt 0 ]; do
     case "$1" in
       --collection) collection=${2:?--collection needs a name}; shift 2 ;;
@@ -310,6 +312,13 @@ cmd_publish() {
   [ -n "$dir" ] || die "publish needs a work dir, see ./archive help"
   [ -d "$dir/archive" ] || die "$dir/archive not found, is that a crawl directory?"
   [ -n "${ARCHIVE_DIR:-}" ] || die "ARCHIVE_DIR is not set, see env.example"
+  # The collection the crawl's config names, unless --collection says otherwise
+  if [ -z "$collection" ]; then
+    [ -f "$dir/crawl-params.txt" ] || die "$dir has no crawl-params.txt, pass --collection"
+    read_params "$dir/crawl-params.txt"
+    resolve_config "$P_CONFIG"
+    collection=$CONF_COLLECTION
+  fi
   [ -d "$ARCHIVE_DIR/$collection" ] || die "$ARCHIVE_DIR/$collection not found"
 
   local cstate

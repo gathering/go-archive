@@ -32,7 +32,7 @@ cp env.example .env     # then edit, see below
 | Variable | Meaning |
 |---|---|
 | `ARCHIVE_DIR` | Directory containing collection folders, for example your clone of `go-archive-tgno` (which contains `tgno/`). Default `./collections`. |
-| `ARCHIVES` | Which years to serve: paths such as `tg05`, or collections such as `tgno` (TG25 and later). Empty means every year, like production. |
+| `ARCHIVES` | Which years to fetch: paths such as `tg05`, or collections such as `tgno` (TG25 and later). Empty means every year, like production. Years already in the `data` volume stay served. |
 | `GITHUB_TOKEN` | Read-only token for the private repos of TG96 to TG20, for example from `gh auth token`. |
 | `ALLOW_LFS_DOWNLOAD` | `1` to download WARC years that are not in `ARCHIVE_DIR` from Git LFS. |
 

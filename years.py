@@ -80,4 +80,12 @@ def load(path):
             _fail(where, f"unknown keys for a {kind} year: {sorted(unknown)}")
         row.update({"path": p, "title": y["title"].strip(), "type": kind})
         rows.append(row)
+
+    # Years that share a collection must name it the same way
+    where_from = {}
+    for r in rows:
+        if r["type"] == "warc":
+            name = r["subdir"].split("/")[-1]
+            if where_from.setdefault(name, (r["repo"], r["subdir"])) != (r["repo"], r["subdir"]):
+                _fail(r["path"], f"collection {name} is also in {where_from[name][0]}:{where_from[name][1]}")
     return rows

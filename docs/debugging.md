@@ -42,11 +42,35 @@ always`), and the crawl id defaults to container hostname + collection.
 `./archive crawl` uses a fresh staging directory per crawl to avoid this, and
 `./archive crawl resume` continues an unfinished one from its saved state.
 
-## Useful queries
+## Consent dialogs and browser profiles
 
-From earlier notes, a pywb index query for HTML pages on a domain (check the
-port and path against your setup):
+A site with a cookie consent dialog is archived with the dialog over every
+page. The tg23 and tg24 crawls avoided that with a browser profile in which the
+consent had been answered (`profile:` in their configs, now commented out).
+tg.no has no such dialog, so `tgno.yaml` uses no profile.
+
+Profiles are not in git: they hold cookies, and logins if any (`profiles/` is
+gitignored). To make one, answer the dialog in the crawler's browser and save:
 
 ```
-http://localhost:8081/tg24/*?url=www.gathering.org&filter==mime:text/html&matchType=domain&from=20241001
+docker run -it --rm -p 6080:6080 -p 9223:9223 -v "$PWD/profiles:/crawls/profiles" \
+  webrecorder/browsertrix-crawler create-login-profile --url https://www.gathering.org/
+```
+
+Open http://localhost:9223, answer the dialog, and click Create Profile. It is
+saved as `profiles/profile.tar.gz` (`--filename /crawls/profiles/<name>.tar.gz`
+names it). The
+crawler service in `docker-compose.yml` does not mount `profiles/`, so add
+`- ./profiles:/crawls/profiles:ro` to its volumes, and set
+`profile: /crawls/profiles/<name>.tar.gz` in the config. See the
+[browsertrix-crawler docs on browser profiles](https://crawler.docs.browsertrix.com/user-guide/browser-profiles/).
+
+## Useful queries
+
+pywb's index can be asked directly, through `/all/cdx`. For example, the HTML
+pages captured on www.gathering.org from October 2024 on, with `./archive serve`
+running:
+
+```
+http://localhost:8080/all/cdx?url=www.gathering.org&matchType=domain&filter=mime:text/html&from=20241001
 ```

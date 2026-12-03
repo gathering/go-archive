@@ -134,7 +134,8 @@ years:
     repo: go-archive-tg24
     collection: tg24
     url: https://www.gathering.org/
-    time: "20240331"
+    # The later of tg24's two crawls (the other is from before the event)
+    time: "20241003"
   - path: tg25
     title: The Gathering 2025
     type: warc

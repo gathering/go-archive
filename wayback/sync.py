@@ -8,7 +8,8 @@ Each round, for every repo in the table:
   collections/<name>/archive, and build collections/<name>/indexes/index.cdxj
   when the set of WARC files changed.
 - static and common: download the newest commit without blobs over 5MiB, write
-  the files that are kept to static/.versions/<path>-<commit>, and point the
+  the files that are kept to static/.versions/<path>-<commit>-<rules>-<time>,
+  and point the
   link static/<path> at it. The old version is removed afterwards.
 
 A repo whose newest commit is already on the volume is left alone, so a round
@@ -38,6 +39,7 @@ import html
 import os
 import re
 import shutil
+import signal
 import subprocess
 import sys
 import time
@@ -211,11 +213,22 @@ def replace_link(target, link):
 
 # --- WARC collections ------------------------------------------------------
 
+LFS_POINTER = b"version https://git-lfs"
+
+
 def warc_signature(archive):
     names = sorted(n for n in os.listdir(archive) if n.endswith((".warc.gz", ".warc")))
-    h = hashlib.sha256()
+    if not names:
+        raise Failed(f"no WARC files in {archive}")
+    h, pointers = hashlib.sha256(), 0
     for n in names:
+        with open(os.path.join(archive, n), "rb") as f:
+            pointers += f.read(len(LFS_POINTER)) == LFS_POINTER
         h.update(f"{n}\0{os.path.getsize(os.path.join(archive, n))}\n".encode())
+    if pointers:
+        # A clone without its LFS files: indexing them would give an empty index
+        raise Failed(f"{pointers} of {len(names)} WARC files in {archive} are Git LFS pointers, "
+                     "not WARCs (run git lfs pull there)")
     return h.hexdigest()[:16], len(names)
 
 
@@ -229,12 +242,11 @@ def checkout_warc(u, st):
     if os.path.isdir(LOCAL) and not ALLOW_LFS:
         raise Failed(f"not in {LOCAL}/{u['name']}/archive, and downloading it from Git LFS counts "
                      "against the org's quota (tgno is several GB). Set ALLOW_LFS_DOWNLOAD=1 to do it")
-    if not os.path.isdir(os.path.join(repo_dir, ".git")):
-        if os.path.exists(repo_dir):
-            shutil.rmtree(repo_dir)
-        run(["git", "clone", "--quiet", "--depth", "1", "--filter=blob:none", "--no-checkout",
-             f"{GIT_BASE}/{u['repo']}", repo_dir])
-        run(["git", "sparse-checkout", "set", "--cone", sparse], cwd=repo_dir)
+    clear_locks(repo_dir)
+    if not healthy(repo_dir):
+        if os.path.isdir(os.path.join(repo_dir, ".git")):
+            log(f"repos/{u['repo']}: its .git folder is broken, setting it up again (WARCs and LFS files kept)")
+        init_checkout(repo_dir, f"{GIT_BASE}/{u['repo']}", sparse)
     run(["git", "fetch", "--quiet", "--depth", "1", "origin", head], cwd=repo_dir)
     run(["git", "reset", "--quiet", "--hard", head], cwd=repo_dir)
     run(["git", "lfs", "pull", "--include", f"{sparse}/**"], cwd=repo_dir, timeout=TIMEOUT_LFS)
@@ -252,6 +264,50 @@ def checkout_warc(u, st):
     return archive, head, True
 
 
+def clear_locks(repo_dir):
+    """Remove git's lock files, left behind when a sync was stopped in the middle
+    of a git command. Safe: this sync holds the volume's lock, so no other git
+    runs here."""
+    git_dir = os.path.join(repo_dir, ".git")
+    for dirpath, _, filenames in os.walk(git_dir):
+        if os.path.join(git_dir, "lfs", "objects") in dirpath:
+            continue
+        for f in filenames:
+            if f.endswith(".lock"):
+                os.remove(os.path.join(dirpath, f))
+
+
+def healthy(repo_dir):
+    """A checkout git can read, set up by init_checkout"""
+    if not os.path.isdir(os.path.join(repo_dir, ".git")):
+        return False
+    try:
+        run(["git", "rev-parse", "--verify", "--quiet", "HEAD"], cwd=repo_dir)
+        return run(["git", "config", "remote.origin.url"], cwd=repo_dir).strip() != ""
+    except Failed:
+        return False
+
+
+def init_checkout(repo_dir, url, sparse):
+    """Set up repos/<repo> as a shallow, sparse, partial clone. Works on top of an
+    existing folder: the WARCs stay in place, and the LFS store in .git/lfs is
+    kept, so a repair downloads nothing again."""
+    git_dir = os.path.join(repo_dir, ".git")
+    lfs, kept = os.path.join(git_dir, "lfs"), os.path.join(DATA, "tmp", "lfs-kept")
+    shutil.rmtree(kept, ignore_errors=True)
+    if os.path.isdir(lfs):
+        os.replace(lfs, kept)
+    shutil.rmtree(git_dir, ignore_errors=True)
+    os.makedirs(repo_dir, exist_ok=True)
+    run(["git", "init", "--quiet"], cwd=repo_dir)
+    run(["git", "remote", "add", "origin", url], cwd=repo_dir)
+    run(["git", "config", "remote.origin.promisor", "true"], cwd=repo_dir)
+    run(["git", "config", "remote.origin.partialclonefilter", "blob:none"], cwd=repo_dir)
+    run(["git", "sparse-checkout", "set", "--cone", sparse], cwd=repo_dir)
+    if os.path.isdir(kept):
+        os.replace(kept, lfs)
+
+
 def build_index(u, archive):
     """Index the WARC files in a scratch collection, then move the index into place."""
     work = os.path.join(DATA, "tmp", f"index-{u['name']}")
@@ -261,8 +317,8 @@ def build_index(u, archive):
     run(["wb-manager", "reindex", u["name"]], cwd=work, env=dict(os.environ, HOME=git_env()["HOME"]),
         timeout=TIMEOUT_LFS)
     built = os.path.join(work, "collections", u["name"], "indexes", "index.cdxj")
-    if not os.path.isfile(built):
-        raise Failed("wb-manager wrote no index")
+    if not os.path.isfile(built) or os.path.getsize(built) == 0:
+        raise Failed("wb-manager wrote no index, or an empty one")
     dest = os.path.join(DATA, "collections", u["name"], "indexes")
     os.makedirs(dest, exist_ok=True)
     os.replace(built, os.path.join(dest, "index.cdxj"))
@@ -494,6 +550,8 @@ def prune(all_units):
 
 
 def one_round():
+    global token_rejected
+    token_rejected = False  # GitHub may have turned it down only for a moment
     all_units = units(read_years(YEARS_FILE))
     for d in ("collections", "static/.versions", "repos", "state", "tmp"):
         os.makedirs(os.path.join(DATA, d), exist_ok=True)
@@ -529,7 +587,15 @@ def one_round():
     return ok
 
 
+def stop(signum, frame):
+    # Stop at once when the pod is stopped. subprocess.run kills the git command
+    # it is waiting for; what it left half done is repaired next round.
+    log("stopping")
+    sys.exit(0)
+
+
 def main():
+    signal.signal(signal.SIGTERM, stop)
     os.umask(0o022)  # web and pywb run as other users and only read
     while True:
         ok = one_round()

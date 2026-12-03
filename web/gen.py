@@ -9,7 +9,7 @@ image is built (web/Dockerfile).
 Each year gets a location from its type. Rules that only one year needs, taken
 from the old server's .htaccess files and Apache config, are in
 web/years/<path>.conf and go inside that year's location; web/years/_common.conf
-goes in the location for the shared folders, and web/root.conf in the server.
+goes in the location for the shared folders.
 """
 
 import html
@@ -20,7 +20,6 @@ import sys
 DROP_EXT = ("php|phtm|phtml|flv|f4v|mp4|m4v|webm|mov|avi|wmv|mpg|mpeg|mp3|wav|ogg"
             "|zip|rar|7z|gz|tar|iso|exe")
 
-PYWB = "http://archive-pywb:8080"
 STATIC = "/data/static"
 PAGES = "/usr/share/nginx/html"
 
@@ -33,7 +32,7 @@ def read_years(path):
 
 
 def snippet(web, name, indent):
-    p = os.path.join(web, "years", f"{name}.conf") if name != "root" else os.path.join(web, "root.conf")
+    p = os.path.join(web, "years", f"{name}.conf")
     if not os.path.exists(p):
         return ""
     text = open(p, encoding="utf-8").read().rstrip()
@@ -122,8 +121,8 @@ server {{
     merge_slashes off;
 
     root {STATIC};
-    # The sync writes no links; this guards against one anyway (static/<path>
-    # itself is a link, owned like its target)
+    # The sync keeps only links that end inside their year; this guards against
+    # any other (static/<path> itself is a link, owned like its target)
     disable_symlinks if_not_owner from=$document_root;
     index index.html index.htm;
     # Old sites have pages without an extension; Apache sent no type for them
@@ -132,11 +131,15 @@ server {{
 
     error_page 404 /_archive/404.html;
     error_page 410 /_archive/410.html;
+    # A folder without an index page
+    error_page 403 =404 /_archive/404.html;
 
     location = / {{ root {PAGES}; try_files /index.html =404; }}
     location = /index.html {{ return 301 /; }}
     location ^~ /_archive/ {{ root {PAGES}; rewrite ^/_archive/(.*)$ /$1 break; }}
     location = /healthz {{ access_log off; default_type text/plain; return 200 "ok\\n"; }}
+    # As the old server's: search engines stay out of the archive
+    location = /robots.txt {{ default_type text/plain; return 200 "User-agent: *\\nDisallow: /tg\\nDisallow: /all/\\n"; }}
 
     # pywb: replay, and its own scripts and styles
     location ^~ /all/ {{ include /etc/nginx/pywb.conf; }}
@@ -157,16 +160,20 @@ server {{
             out += "\n" + static_location(r, web)
 
     out += f"""
-    # From web/root.conf
-{snippet(web, "root", "    ").rstrip()}
-
     # The folders the old sites shared, at the root (go-archive-common).
     # Anything else, an unknown year too, is a 404.
     location / {{
         root {STATIC}/_common;
 {static_rules("        ").rstrip()}
 {("        # From web/years/_common.conf" + chr(10) + common.rstrip()) if common else ""}
-        try_files $uri $uri/ =404;
+        try_files $uri $uri/ @leaked;
+    }}
+
+    # A replayed page whose own scripts ask for a path at the root, such as
+    # /api/...: pywb finds it in the archive from the page in the Referer
+    location @leaked {{
+        if ($http_referer !~ "/all/[0-9*]") {{ return 404; }}
+        include /etc/nginx/pywb.conf;
     }}
 }}
 """

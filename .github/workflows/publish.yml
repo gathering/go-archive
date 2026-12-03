@@ -34,8 +34,9 @@ jobs:
         # archive-pywb only exists next to the real deployment
         run: docker run --rm --add-host archive-pywb:127.0.0.1 image nginx -t
 
+      # Only main publishes: a manual run on another branch must not replace :main
       - name: Log into registry
-        if: github.event_name != 'pull_request'
+        if: github.ref == 'refs/heads/main'
         uses: docker/login-action@8aa5831fb8d48d8f76594c7ddde61ae58019f550 # v4.8.0
         with:
           registry: ghcr.io
@@ -43,7 +44,7 @@ jobs:
           password: ${{ secrets.GITHUB_TOKEN }}
 
       - name: Push image
-        if: github.event_name != 'pull_request'
+        if: github.ref == 'refs/heads/main'
         run: |
           IMAGE_ID=ghcr.io/${{ github.repository }}/${{ matrix.name }}
           # main for those who follow the branch, and the commit for a fixed deploy
