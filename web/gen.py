@@ -216,7 +216,6 @@ def landing(rows):
     body = ('<a class="logo" href="/"><img src="/_archive/tglogo-color.png" width="996" height="219" '
             'alt="The Gathering"></a>\n'
             "<h1>Archive</h1>\n"
-            "<p>The websites of The Gathering, from 1996 to today.</p>\n"
             "<ul>\n" + "\n".join(items) + "\n</ul>")
     return PAGE.format(title="The Gathering - The Archive", body=body)
 
