@@ -80,7 +80,7 @@ def static_location(r, web):
         out.append(f"        # From web/years/{p}.conf")
         out.append(body.rstrip("\n"))
     if "try_files" not in body:
-        out.append("        try_files $uri $uri/ =404;")
+        out.append("        try_files $uri $uri/ $uri.html @html_slash;")
     out.append("    }")
     return "\n".join(out) + "\n"
 
@@ -174,6 +174,14 @@ server {{
 {static_rules("        ").rstrip()}
 {("        # From web/years/_common.conf" + chr(10) + common.rstrip()) if common else ""}
         try_files $uri $uri/ @leaked;
+    }}
+
+    # A page of a static year saved as <name>.html and linked as <name>/, which
+    # the old sites' CMSs did. try_files above has already tried <name> and
+    # <name>.html.
+    location @html_slash {{
+        rewrite "^(/tg[0-9][0-9]/.*[^/])/$" $1.html last;
+        return 404;
     }}
 
     # A replayed page whose own scripts ask for a path at the root, such as

@@ -7,10 +7,10 @@ Each round, for every repo in the table:
   under repos/, pull its WARC files from Git LFS, link it as
   collections/<name>/archive, and build collections/<name>/indexes/index.cdxj
   when the set of WARC files changed.
-- static and common: download the newest commit without blobs over 5MiB, write
-  the files that are kept to static/.versions/<path>-<commit>-<rules>-<time>,
-  and point the
-  link static/<path> at it. The old version is removed afterwards.
+- static and common: download the newest commit without blobs of 30MiB and
+  over, write the files that are kept to
+  static/.versions/<path>-<commit>-<rules>-<time>, and point the link
+  static/<path> at it. The old version is removed afterwards.
 
 A repo whose newest commit is already on the volume is left alone, so a round
 with nothing new only asks GitHub for each repo's HEAD. A repo that fails is
@@ -59,8 +59,12 @@ DROP_EXT = {
     "php", "phtm", "phtml", "flv", "f4v", "mp4", "m4v", "webm", "mov", "avi", "wmv",
     "mpg", "mpeg", "mp3", "wav", "ogg", "zip", "rar", "7z", "gz", "tar", "iso", "exe",
 }
-# git's blob:limit filter leaves out blobs of this size and larger
+# Files of this size and larger are left out, except images and PDFs, which
+# pages of tg08 to tg17 show as they are: they are kept up to MAX_SIZE_LARGE.
+# git's blob:limit filter leaves out blobs of MAX_SIZE_LARGE and larger.
 MAX_SIZE = 5 * 1024 * 1024
+LARGE_EXT = {"jpg", "jpeg", "png", "gif", "pdf"}
+MAX_SIZE_LARGE = 30 * 1024 * 1024
 # Old CMS news items without their title: <lang>/news/<id>/<n>/
 NEWS_DIR = re.compile(rb"^(en|no)/news/[0-9]+/[0-9]+$")
 # Raise when export_tree writes something different from the same commit, so
@@ -365,7 +369,7 @@ def keep(path, size, excludes):
     ext = parts[-1].rsplit(b".", 1)[-1].lower().decode(errors="replace") if b"." in parts[-1] else ""
     if ext in DROP_EXT:
         return False, "type"
-    if size >= MAX_SIZE:
+    if size >= (MAX_SIZE_LARGE if ext in LARGE_EXT else MAX_SIZE):
         return False, "size"
     return True, ""
 
@@ -389,8 +393,9 @@ def export_tree(bare, commit, subdir, out, excludes):
         if kind != b"blob":
             counts["submodule"] = counts.get("submodule", 0) + 1
             continue
-        # The clone has no blobs of MAX_SIZE and over, so git cannot tell their size
-        ok, why = keep(path, int(size) if size.isdigit() else MAX_SIZE, excludes)
+        # The clone has no blobs of MAX_SIZE_LARGE and over, so git cannot tell
+        # their size
+        ok, why = keep(path, int(size) if size.isdigit() else MAX_SIZE_LARGE, excludes)
         if not ok:
             counts[why] = counts.get(why, 0) + 1
             continue
@@ -488,7 +493,8 @@ def static_rules(u):
     """What decides the export besides the commit. When it changes, the year is
     exported again even if its repo did not change."""
     text = "\n".join([EXPORT_VERSION, u["subdir"], ",".join(sorted(e.decode() for e in u["exclude"])),
-                      ",".join(sorted(DROP_EXT)), str(MAX_SIZE)])
+                      ",".join(sorted(DROP_EXT)), str(MAX_SIZE),
+                      ",".join(sorted(LARGE_EXT)), str(MAX_SIZE_LARGE)])
     return hashlib.sha256(text.encode()).hexdigest()[:8]
 
 
@@ -501,7 +507,7 @@ def sync_static(u):
         return f"unchanged ({head[:12]})"
     bare = os.path.join(DATA, "tmp", f"{u['name']}.git")
     shutil.rmtree(bare, ignore_errors=True)
-    run(["git", "clone", "--quiet", "--bare", "--depth", "1", f"--filter=blob:limit={MAX_SIZE}",
+    run(["git", "clone", "--quiet", "--bare", "--depth", "1", f"--filter=blob:limit={MAX_SIZE_LARGE}",
          f"{GIT_BASE}/{u['repo']}", bare])
     commit = run(["git", "rev-parse", "HEAD"], cwd=bare).strip()
     # A new folder every time, so the one being served is never written to

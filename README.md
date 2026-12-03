@@ -147,8 +147,8 @@ Three parts, the same locally (`docker-compose.yml`) and on archive.tg.no:
   the repos in `years.yaml` and builds the WARC indexes. It reads a repo only
   when its newest commit or the year's rules changed. Static years leave out
   videos, sound, archives and PHP, which web answers with 410, and any other
-  file of 5MB or more, which is a 404. See the top
-  of `wayback/sync.py`.
+  file of 5MB or more, which is a 404. Images and PDFs are kept up to 30MB, as
+  pages show them. See the top of `wayback/sync.py`.
 
 GitHub Actions builds both images on pushes to `main` and publishes them to
 ghcr as `go-archive` and `go-archive-web`, each tagged `main` and with the
