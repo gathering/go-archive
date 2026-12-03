@@ -16,6 +16,7 @@ include:
 # Block calls to our tracking service
 blockRules:
   - url: matomo.gathering.org
+  - url: matomo.tg.no
 
 collection: tgno
 

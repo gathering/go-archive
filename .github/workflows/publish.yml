@@ -3,38 +3,52 @@ name: Docker
 on:
   push:
     branches: [ main ]
+  pull_request:
   workflow_dispatch:
 
-env:
-  IMAGE_NAME: go-archive
+permissions:
+  contents: read
+  packages: write
 
 jobs:
-  push:
+  image:
     runs-on: ubuntu-latest
+    strategy:
+      matrix:
+        include:
+          # pywb, and the sync (same image, command python3 /app/sync.py)
+          - name: go-archive
+            dockerfile: wayback/Dockerfile
+          # nginx in front: landing page, static years, the way into pywb
+          - name: go-archive-web
+            dockerfile: web/Dockerfile
 
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
 
       - name: Build image
-        run: docker build . --file wayback/Dockerfile --tag image
+        run: docker build . --file ${{ matrix.dockerfile }} --tag image
 
+      - name: Check the nginx config
+        if: matrix.name == 'go-archive-web'
+        # archive-pywb only exists next to the real deployment
+        run: docker run --rm --add-host archive-pywb:127.0.0.1 image nginx -t
+
+      # Only main publishes: a manual run on another branch must not replace :main
       - name: Log into registry
-        uses: docker/login-action@f054a8b539a109f9f41c372932f1ae047eff08c9
+        if: github.ref == 'refs/heads/main'
+        uses: docker/login-action@8aa5831fb8d48d8f76594c7ddde61ae58019f550 # v4.8.0
         with:
           registry: ghcr.io
           username: ${{ github.actor }}
           password: ${{ secrets.GITHUB_TOKEN }}
 
       - name: Push image
+        if: github.ref == 'refs/heads/main'
         run: |
-          IMAGE_ID=ghcr.io/${{ github.repository }}/$IMAGE_NAME
-          # Strip git ref prefix from version
-          VERSION=$(echo "${{ github.ref }}" | sed -e 's,.*/\(.*\),\1,')
-          # Strip "v" prefix from tag name
-          [[ "${{ github.ref }}" == "refs/tags/"* ]] && VERSION=$(echo $VERSION | sed -e 's/^v//')
-          # Use Docker `latest` tag convention
-          [ "$VERSION" == "master" ] && VERSION=latest
-          echo IMAGE_ID=$IMAGE_ID
-          echo VERSION=$VERSION
-          docker tag image $IMAGE_ID:$VERSION
-          docker push $IMAGE_ID:$VERSION
+          IMAGE_ID=ghcr.io/${{ github.repository }}/${{ matrix.name }}
+          # main for those who follow the branch, and the commit for a fixed deploy
+          for TAG in main "${GITHUB_SHA::7}"; do
+            docker tag image "$IMAGE_ID:$TAG"
+            docker push "$IMAGE_ID:$TAG"
+          done

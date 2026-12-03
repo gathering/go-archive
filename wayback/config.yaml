@@ -1,9 +1,10 @@
-collections_root: collections
+# pywb config. The collections and their indexes are made by sync.py, so pywb
+# only reads (no autoindex).
+collections_root: /data/collections
 archive_paths: archive
 index_paths: indexes
 
-autoindex: 60
-
-# Magic "catch all" collection, will try to resolve a given url across all collections
+# Every link goes through /all/, which looks in every collection. The years are
+# told apart by their URLs and times, see years.yaml.
 collections:
   all: $all
