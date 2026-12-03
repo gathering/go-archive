@@ -21,6 +21,13 @@ DROP_EXT = ("php|phtm|phtml|flv|f4v|mp4|m4v|webm|mov|avi|wmv|mpg|mpeg|mp3|wav|og
             "|zip|rar|7z|gz|tar|iso|exe")
 
 STATIC = "/data/static"
+
+# Crawlers that collect training data, by the names their owners publish
+AI_CRAWLERS = ["GPTBot", "CCBot", "ClaudeBot", "anthropic-ai", "Google-Extended", "Applebot-Extended",
+               "PerplexityBot", "Bytespider", "Meta-ExternalAgent", "Amazonbot", "cohere-ai",
+               "Diffbot", "omgili", "ImagesiftBot"]
+ROBOTS = ("User-agent: *\\nAllow: /\\n\\n"
+          + "".join(f"User-agent: {a}\\n" for a in AI_CRAWLERS) + "Disallow: /\\n")
 PAGES = "/usr/share/nginx/html"
 
 
@@ -135,6 +142,9 @@ server {{
     # Old sites have pages without an extension; Apache sent no type for them
     default_type text/html;
     add_header Cache-Control must-revalidate;
+    # Kept out of search engines: every answer, pywb's and errors too, says not
+    # to index it. A location with an add_header of its own would drop this.
+    add_header X-Robots-Tag "noindex, nofollow, noarchive" always;
 
     error_page 404 /_archive/404.html;
     error_page 410 /_archive/410.html;
@@ -145,8 +155,10 @@ server {{
     location = /index.html {{ return 301 /; }}
     location ^~ /_archive/ {{ root {PAGES}; rewrite ^/_archive/(.*)$ /$1 break; }}
     location = /healthz {{ access_log off; default_type text/plain; return 200 "ok\\n"; }}
-    # As the old server's: search engines stay out of the archive
-    location = /robots.txt {{ default_type text/plain; return 200 "User-agent: *\\nDisallow: /tg\\nDisallow: /all/\\n"; }}
+    # Search engines may fetch everything, so they see X-Robots-Tag above: a
+    # page they may not fetch can still be listed, from links to it. Crawlers
+    # that collect training data ignore noindex, so they are turned away here.
+    location = /robots.txt {{ default_type text/plain; return 200 "{ROBOTS}"; }}
 
     # pywb: replay, and its own scripts and styles
     location ^~ /all/ {{ include /etc/nginx/pywb.conf; }}
@@ -200,6 +212,7 @@ PAGE = """<!doctype html>
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="robots" content="noindex, nofollow, noarchive">
 <title>{title}</title>
 <style>
   body {{ margin: 0; background: #212529; color: #f8f9fa; font: 16px/1.5 system-ui, -apple-system, "Segoe UI", Roboto, sans-serif; }}
