@@ -34,6 +34,7 @@ years:
     title: The Gathering 1999
     type: static
   - path: tg00
+    # The year-2000 problem, as the site itself had it
     title: The Gathering 1900 (TG00)
     type: static
   - path: tg01
@@ -122,14 +123,14 @@ years:
     url: https://www.gathering.org/tg22/
     time: "20221009"
   - path: tg23
-    title: The Gathering 2023
+    title: The Gathering 2023 - Gaia
     type: warc
     repo: go-archive-tg23
     collection: tg23
     url: https://www.gathering.org/tg23/
     time: "20231001"
   - path: tg24
-    title: The Gathering 2024
+    title: The Gathering 2024 - Generations
     type: warc
     repo: go-archive-tg24
     collection: tg24
@@ -137,14 +138,14 @@ years:
     # The later of tg24's two crawls (the other is from before the event)
     time: "20241003"
   - path: tg25
-    title: The Gathering 2025
+    title: "The Gathering 2025 - RE:Start"
     type: warc
     repo: go-archive-tgno
     collection: tgno
     url: https://www.tg.no/
     time: "20250418"
   - path: tg26
-    title: The Gathering 2026
+    title: "The Gathering 2026 - RE:UNION"
     type: warc
     repo: go-archive-tgno
     collection: tgno

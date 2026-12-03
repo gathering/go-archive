@@ -6,7 +6,7 @@
 
    ```yaml
      - path: tg27
-       title: The Gathering 2027
+       title: "The Gathering 2027 - <name>"
        type: warc
        repo: go-archive-tgno
        collection: tgno
