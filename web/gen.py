@@ -1,0 +1,248 @@
+#!/usr/bin/env python3
+"""Make the nginx config and the landing page from years.tsv.
+
+    gen.py <years.tsv> <web dir> <out dir>
+
+Writes <out>/default.conf and <out>/html/{index,404,410}.html. Run when the
+image is built (web/Dockerfile).
+
+Each year gets a location from its type. Rules that only one year needs, taken
+from the old server's .htaccess files and Apache config, are in
+web/years/<path>.conf and go inside that year's location; web/years/_common.conf
+goes in the location for the shared folders, and web/root.conf in the server.
+"""
+
+import html
+import os
+import sys
+
+# Answered with 410: the archive does not keep these (see sync.py)
+DROP_EXT = ("php|phtm|phtml|flv|f4v|mp4|m4v|webm|mov|avi|wmv|mpg|mpeg|mp3|wav|ogg"
+            "|zip|rar|7z|gz|tar|iso|exe")
+
+PYWB = "http://archive-pywb:8080"
+STATIC = "/data/static"
+PAGES = "/usr/share/nginx/html"
+
+
+def read_years(path):
+    rows, header = [], None
+    for line in open(path, encoding="utf-8"):
+        line = line.rstrip("\n")
+        if not line or line.startswith("#"):
+            continue
+        cols = [c.strip() for c in line.split("\t")]
+        if header is None:
+            header = cols
+            continue
+        rows.append({k: ("" if v == "-" else v) for k, v in zip(header, cols)})
+    return rows
+
+
+def snippet(web, name, indent):
+    p = os.path.join(web, "years", f"{name}.conf") if name != "root" else os.path.join(web, "root.conf")
+    if not os.path.exists(p):
+        return ""
+    text = open(p, encoding="utf-8").read().rstrip()
+    return "\n".join((indent + l) if l.strip() else "" for l in text.splitlines()) + "\n"
+
+
+def static_rules(indent):
+    i = indent
+    return (f"{i}# Hidden files (but pages named .html, see sync.py), and the old open\n"
+            f"{i}# redirect for sponsor links\n"
+            f'{i}location ~ "/\\.(?!html?$)" {{ return 404; }}\n'
+            f"{i}location ~ ^/tg[0-9][0-9]/redir/ {{ return 404; }}\n"
+            f"{i}# File types the archive does not keep\n"
+            f"{i}location ~* \\.({DROP_EXT})$ {{ return 410; }}\n")
+
+
+# Redirects that carry the rest of the URL use $request_uri, which is still
+# encoded as the reader sent it (with its query string): %3F and spaces stay
+# encoded, where rewrite and $uri would decode them.
+def warc_location(r, collections):
+    p, t, url = r["path"], r["time"], r["url"]
+    out = [f"    # {r['title']}: replayed by pywb from the {r['coll']} collection"]
+    out.append(f"    location = /{p} {{ return 302 /all/{t}/{url}$is_args$args; }}")
+    out.append(f"    location ^~ /{p}/ {{")
+    if p in collections:
+        out.append("        # Links pywb made when this was its own collection: /<path>/<time>/<url>")
+        out.append(f'        if ($request_uri ~ "^/{p}/([0-9]{{4,14}}[a-z_]*|\\*)/(https?:/.*)$") {{ return 301 /all/$1/$2; }}')
+        out.append(f'        if ($request_uri ~ "^/{p}/(https?:/.*)$") {{ return 301 /all/$1; }}')
+    out.append(f'        if ($request_uri ~ "^/{p}/(.*)$") {{ return 302 /all/{t}/{url}$1; }}')
+    out.append("        return 404;")
+    out.append("    }")
+    return "\n".join(out) + "\n"
+
+
+def static_location(r, web):
+    p = r["path"]
+    body = snippet(web, p, "        ")
+    out = [f"    # {r['title']}: files"]
+    out.append(f"    location = /{p} {{ return 301 /{p}/$is_args$args; }}")
+    out.append(f"    location ^~ /{p}/ {{")
+    out.append(static_rules("        ").rstrip("\n"))
+    if body:
+        out.append(f"        # From web/years/{p}.conf")
+        out.append(body.rstrip("\n"))
+    if "try_files" not in body:
+        out.append("        try_files $uri $uri/ =404;")
+    out.append("    }")
+    return "\n".join(out) + "\n"
+
+
+def config(rows, web):
+    warc = [r for r in rows if r["type"] == "warc"]
+    static = [r for r in rows if r["type"] == "static"]
+    for r in warc:
+        r["coll"] = r["subdir"].rstrip("/").split("/")[-1]
+    paths = {r["path"] for r in rows}
+    collections = {r["coll"] for r in warc}
+
+    # Collections that are not a path of their own (tgno): old links go to /all/,
+    # and the bare collection to its newest year
+    extra = ""
+    for c in sorted(collections - paths):
+        newest = max((r for r in warc if r["coll"] == c), key=lambda r: r["time"])
+        extra += (f"    # Links pywb made to the {c} collection: /{c}/<time>/<url>\n"
+                  f"    location = /{c} {{ return 302 /{newest['path']}/; }}\n"
+                  f"    location = /{c}/ {{ return 302 /{newest['path']}/; }}\n"
+                  f'    location ^~ /{c}/ {{ if ($request_uri ~ "^/{c}/(.*)$") {{ return 301 /all/$1; }} return 404; }}\n')
+
+    common = snippet(web, "_common", "        ")
+    out = f"""# Made from years.tsv by web/gen.py when the image is built. Do not edit.
+
+map $http_x_forwarded_proto $archive_proto {{
+    default $http_x_forwarded_proto;
+    ""      $scheme;
+}}
+
+server {{
+    listen 8080;
+    listen [::]:8080;
+    server_name _;
+    server_tokens off;
+
+    # Redirects name only the path, never http:// or port 8080
+    absolute_redirect off;
+    # Replay URLs hold a whole URL: /all/<time>/https://...
+    merge_slashes off;
+
+    root {STATIC};
+    # The sync writes no links; this guards against one anyway (static/<path>
+    # itself is a link, owned like its target)
+    disable_symlinks if_not_owner from=$document_root;
+    index index.html index.htm;
+    # Old sites have pages without an extension; Apache sent no type for them
+    default_type text/html;
+    add_header Cache-Control must-revalidate;
+
+    error_page 404 /_archive/404.html;
+    error_page 410 /_archive/410.html;
+
+    location = / {{ root {PAGES}; try_files /index.html =404; }}
+    location = /index.html {{ return 301 /; }}
+    location ^~ /_archive/ {{ root {PAGES}; rewrite ^/_archive/(.*)$ /$1 break; }}
+    location = /healthz {{ access_log off; default_type text/plain; return 200 "ok\\n"; }}
+
+    # pywb: replay, and its own scripts and styles
+    location ^~ /all/ {{ include /etc/nginx/pywb.conf; }}
+    location ^~ /static/ {{ include /etc/nginx/pywb.conf; }}
+
+    # /TG26 is /tg26
+    location ~ ^/(?:TG|Tg|tG)[0-9][0-9](/|$) {{
+        if ($request_uri ~ "^/..([0-9][0-9])(.*)$") {{ return 301 /tg$1$2; }}
+        return 404;
+    }}
+
+{extra}
+"""
+    for r in rows:
+        if r["type"] == "warc":
+            out += "\n" + warc_location(r, collections)
+        elif r["type"] == "static":
+            out += "\n" + static_location(r, web)
+
+    out += f"""
+    # From web/root.conf
+{snippet(web, "root", "    ").rstrip()}
+
+    # The folders the old sites shared, at the root (go-archive-common).
+    # Anything else, an unknown year too, is a 404.
+    location / {{
+        root {STATIC}/_common;
+{static_rules("        ").rstrip()}
+{("        # From web/years/_common.conf" + chr(10) + common.rstrip()) if common else ""}
+        try_files $uri $uri/ =404;
+    }}
+}}
+"""
+    return out
+
+
+PAGE = """<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>{title}</title>
+<style>
+  body {{ margin: 0; background: #212529; color: #f8f9fa; font: 16px/1.5 system-ui, -apple-system, "Segoe UI", Roboto, sans-serif; }}
+  main {{ max-width: 46rem; margin: 0 auto; padding: 1rem; }}
+  h1 {{ font-size: 2rem; font-weight: 500; margin: 1rem 0; }}
+  p {{ color: #ced4da; }}
+  a {{ color: #8ab4f8; }}
+  ul {{ list-style: none; margin: 0; padding: 0; border: 1px solid #495057; border-radius: .25rem; }}
+  li a {{ display: flex; justify-content: space-between; gap: 1rem; padding: .75rem 1.25rem; color: #212529; background: #fff; text-decoration: none; border-bottom: 1px solid #dee2e6; }}
+  li:last-child a {{ border-bottom: 0; }}
+  li a:hover, li a:focus {{ background: #e9ecef; }}
+  li small {{ color: #6c757d; white-space: nowrap; }}
+</style>
+</head>
+<body>
+<main>
+{body}
+</main>
+</body>
+</html>
+"""
+
+
+def landing(rows):
+    items = []
+    for r in sorted((r for r in rows if r["type"] in ("static", "warc")), key=year_key, reverse=True):
+        kind = "web archive" if r["type"] == "warc" else "copy of the site"
+        items.append(f'<li><a href="/{r["path"]}/">{html.escape(r["title"])} <small>{kind}</small></a></li>')
+    body = ("<h1>The Gathering - Archive</h1>\n"
+            "<p>The websites of The Gathering, from 1996 to today.</p>\n"
+            "<ul>\n" + "\n".join(items) + "\n</ul>")
+    return PAGE.format(title="The Gathering - The Archive", body=body)
+
+
+def year_key(r):
+    yy = int(r["path"][2:4])
+    return yy + (1900 if yy >= 90 else 2000)
+
+
+def main():
+    years, web, out = sys.argv[1:4]
+    rows = read_years(years)
+    os.makedirs(os.path.join(out, "html"), exist_ok=True)
+    with open(os.path.join(out, "default.conf"), "w", encoding="utf-8") as f:
+        f.write(config(rows, web))
+    with open(os.path.join(out, "html", "index.html"), "w", encoding="utf-8") as f:
+        f.write(landing(rows))
+    with open(os.path.join(out, "html", "404.html"), "w", encoding="utf-8") as f:
+        f.write(PAGE.format(title="Not found - The Gathering Archive",
+                            body="<h1>Not found</h1>\n<p>The archive has no page at this address.</p>\n"
+                                 '<p><a href="/">See every year in the archive</a></p>'))
+    with open(os.path.join(out, "html", "410.html"), "w", encoding="utf-8") as f:
+        f.write(PAGE.format(title="Not kept - The Gathering Archive",
+                            body="<h1>Not kept</h1>\n<p>The archive does not keep videos, sound, "
+                                 "archives and other large files from the old websites, so this file "
+                                 "is not here.</p>\n"
+                                 '<p><a href="/">See every year in the archive</a></p>'))
+
+
+if __name__ == "__main__":
+    main()

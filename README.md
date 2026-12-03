@@ -1,17 +1,22 @@
 # The Gathering - Archive
 
-A Wayback-machine (Internet Archive) style archive of our web pages
-(gathering.org, and tg.no from TG25 on), served at https://archive.tg.no.
-All captures of tg.no: [archive.tg.no](https://archive.tg.no/all/*/https://www.tg.no/)
+The archive of The Gathering's websites, from 1996 on, served at
+https://archive.tg.no. `archive.tg.no/tgYY` opens a year: `/tg00` is the 2000
+site, `/tg26` the 2026 one. All captures of tg.no:
+[archive.tg.no](https://archive.tg.no/all/*/https://www.tg.no/)
+
+- **TG96 to TG20** are copies of the old sites' files, served as they are.
+- **TG21 and later** are web archives (WARC files), replayed by pywb.
 
 Built on the [Webrecorder](https://github.com/webrecorder) tools:
 
 - **pywb**: replays WARC archives in a Wayback-style web interface
 - **browsertrix-crawler**: crawls a site into WARC files
 
-This repo is the **tooling**. The archives themselves live in separate repos
-(WARC files in Git LFS), one per year, for example
-[go-archive-tgno](https://github.com/gathering/go-archive-tgno) for tg.no.
+This repo is the **tooling**. The archives themselves live in separate repos,
+one per year, for example [go-archive-tgno](https://github.com/gathering/go-archive-tgno)
+for tg.no (WARC files in Git LFS). [`years.tsv`](years.tsv) lists every year:
+its repo, and for the WARC years the URL and time a visit starts at.
 
 ## Quick start
 
@@ -27,13 +32,19 @@ cp env.example .env     # then edit, see below
 | Variable | Meaning |
 |---|---|
 | `ARCHIVE_DIR` | Directory containing collection folders, for example your clone of `go-archive-tgno` (which contains `tgno/`). Default `./collections`. |
-| `ARCHIVES` | Which archives to serve. Empty means all years (`tg21 tg22 tg23 tg24 tgno`), like production. |
+| `ARCHIVES` | Which years to serve: paths such as `tg05`, or collections such as `tgno` (TG25 and later). Empty means every year, like production. |
+| `GITHUB_TOKEN` | Read-only token for the private repos of TG96 to TG20, for example from `gh auth token`. |
+| `ALLOW_LFS_DOWNLOAD` | `1` to download WARC years that are not in `ARCHIVE_DIR` from Git LFS. |
 
-For each name in `ARCHIVES`, a non-empty `ARCHIVE_DIR/<name>` is served as is.
-Anything else is cloned from `github.com/gathering/go-archive-<name>`.
+A collection with a non-empty `ARCHIVE_DIR/<name>/archive` is served from
+there, so a new crawl can be checked before it is pushed. Everything else is
+fetched from the repo `years.tsv` names, into the Docker volume `data`; later
+runs fetch only repos that changed. WARC files from GitHub count against the
+org's Git LFS quota (tgno alone is several GB), so locally a WARC year is only
+downloaded with `ALLOW_LFS_DOWNLOAD=1`. Otherwise its line in the log says so.
 
-Try for example `http://localhost:8080/tgno/https://www.tg.no/`, or
-`http://localhost:8080/all/<url>` which searches across all loaded archives.
+Try for example `http://localhost:8080/tg26/`, `http://localhost:8080/tg05/`, or
+`http://localhost:8080/all/*/https://www.tg.no/`, which lists every capture.
 
 `./archive serve tg24 tgno` overrides `ARCHIVES` for one run. Variables set in
 the environment take precedence over `.env`, e.g. `ARCHIVE_DIR=/tmp/x ./archive publish ...`.
@@ -94,8 +105,8 @@ produces:
   extra crawler arguments.
 
 Then commit and push in the archive repo (`*.warc.gz` is tracked by Git LFS).
-Logs, browser profile and indexes are not copied; pywb builds indexes from the
-WARCs when serving.
+Logs, browser profile and indexes are not copied; the sync builds the index
+from the WARCs.
 
 ### Milestone crawl checklist
 
@@ -115,19 +126,41 @@ target: copy a config, set `collection:` and use `./archive crawl --config <name
 Options are documented in the
 [browsertrix-crawler docs](https://crawler.docs.browsertrix.com/user-guide/cli-options/).
 
+## Adding a year
+
+A new year is one line in `years.tsv`. For TG27 on tg.no:
+
+```
+tg27	warc	go-archive-tgno	tgno	https://www.tg.no/	20270328	The Gathering 2027	-
+```
+
+`time` is when a visit to `/tg27` starts: pywb shows the capture closest to it.
+Pick a crawl during or right after the event. Merge to `main`, then deploy the
+new image tags.
+
 ## How the archive service works
 
-The web image is built from `wayback/Dockerfile` (pywb plus git and git-lfs)
-and published to ghcr by GitHub Actions on pushes to `main`. At startup,
-`wayback/startup.sh`:
+Three parts, the same locally (`docker-compose.yml`) and on archive.tg.no:
 
-1. reads `ARCHIVES` (default: all years),
-2. for each archive uses a mounted local directory, or shallow-clones/updates the archive repo,
-3. links the collection into pywb's `collections/` folder,
-4. starts pywb (`wayback/config.yaml`; collection `all` searches across every collection).
+- **web** (`web/Dockerfile`, nginx): the landing page, the static years from the
+  data volume, and `/all/` and `/static/` passed to pywb. `/tgYY/...` of a WARC
+  year redirects to `/all/<time>/<url>`, and pywb's old links
+  (`/tgno/<time>/<url>`, `/tg24/<time>/<url>`) to the same under `/all/`. Its
+  config and landing page are made from `years.tsv` by `web/gen.py` when the
+  image is built. Rules from the old server, for one year each, are in
+  `web/years/`.
+- **pywb** (`wayback/Dockerfile`, uwsgi): replays the WARC years from the data
+  volume. Collection `all` searches every collection.
+- **sync** (the pywb image, `python3 /app/sync.py`): fills the data volume from
+  the repos in `years.tsv` and builds the WARC indexes. It reads a repo only
+  when its newest commit or the year's rules changed. Static years leave out
+  videos, sound, archives and PHP, which web answers with 410, and any other
+  file of 5MB or more, which is a 404. See the top
+  of `wayback/sync.py`.
 
-Production runs this image as a single container serving all years. It is
-updated by pulling the new image manually.
+GitHub Actions builds both images on pushes to `main` and publishes them to
+ghcr as `go-archive` and `go-archive-web`, each tagged `main` and with the
+commit.
 
 ## Known issues and notes
 

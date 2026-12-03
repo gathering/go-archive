@@ -31,7 +31,7 @@ size" regardless of host disk space fits a VM disk at 100%. Check with
 
 Without a `.dockerignore`, `docker compose build` uploads the whole repo
 (including `collections/`, several GB) to the daemon and can fill the VM disk.
-The repo now has a `.dockerignore` that only lets `wayback/startup.sh` through.
+The repo now has a `.dockerignore` that only lets the files the Dockerfiles copy through.
 
 ## Leftover state between crawl runs
 

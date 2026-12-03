@@ -29,8 +29,9 @@ load_env() {
 usage() {
   cat <<'USAGE'
 Usage:
-  ./archive serve [name ...]                 Serve archives on http://localhost:8080
-                                             (default: ARCHIVES from .env, empty = all years)
+  ./archive serve [name ...]                 Serve the archive on http://localhost:8080
+                                             (years or collections; default: ARCHIVES
+                                             from .env, empty = all years)
   ./archive crawl [full] [--config NAME] [--label TEXT] [--watch] [-- crawler args]
                                              Crawl into work/<timestamp>-<label>/
                                              --watch: live view at http://localhost:9037
@@ -48,7 +49,7 @@ Examples:
   ./archive crawl resume
   ./archive publish work/20261121-1200-tg27-opening
 
-Settings are read from .env (copy env.example): ARCHIVE_DIR, ARCHIVES.
+Settings are read from .env (copy env.example): ARCHIVE_DIR, ARCHIVES, GITHUB_TOKEN.
 USAGE
 }
 
@@ -185,7 +186,7 @@ crawl_summary() {
 
 cmd_serve() {
   if [ $# -gt 0 ]; then export ARCHIVES="$*"; fi
-  exec docker compose up --build web
+  exec docker compose up --build web pywb sync
 }
 
 cmd_crawl() {

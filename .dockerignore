@@ -1,5 +1,9 @@
-# Only the files wayback/Dockerfile copies are needed.
+# Only the files the Dockerfiles copy are needed.
 # Without this the whole build context (collections/, work/, .git) is uploaded to Docker.
 *
-!wayback/startup.sh
+!years.tsv
+!wayback/uwsgi.ini
 !wayback/config.yaml
+!wayback/legacy-config.yaml
+!wayback/sync.py
+!web/

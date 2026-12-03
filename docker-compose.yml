@@ -1,23 +1,51 @@
 # Normal use goes through ./archive (see README). Settings come from .env
-# (copy env.example), see that file for ARCHIVE_DIR and ARCHIVES.
+# (copy env.example), see that file for ARCHIVE_DIR, ARCHIVES and GITHUB_TOKEN.
+#
+# The same three parts as archive.tg.no: web (nginx) in front, pywb behind it,
+# and sync filling the data volume from the repos in years.tsv.
 services:
-  # Replay: pywb serving the archives on http://localhost:8080
+  # http://localhost:8080: the landing page, the static years, and pywb behind /all/
   web:
     build:
       context: .
-      dockerfile: wayback/Dockerfile
-    command: wayback
+      dockerfile: web/Dockerfile
     ports:
       - 8080:8080
-    environment:
-      # Empty = all years from git (production behaviour)
-      ARCHIVES: ${ARCHIVES:-}
     volumes:
-      - ./wayback/config.yaml:/webarchive/config.yaml
-      # Local archives, used instead of git when <name> exists and is not empty
-      - ${ARCHIVE_DIR:-./collections}:/local-archives
-      - collections:/webarchive/collections
-      - sources:/webarchive/sources
+      - data:/data:ro
+    depends_on: [pywb]
+
+  # Replay of the WARC years
+  pywb:
+    build:
+      context: .
+      dockerfile: wayback/Dockerfile
+    networks:
+      default:
+        # The name web's config uses, as in the cluster
+        aliases: [archive-pywb]
+    volumes:
+      - data:/data:ro
+      - ${ARCHIVE_DIR:-./collections}:/local-archives:ro
+
+  # One round of syncing, then it exits. In the cluster it runs every hour.
+  sync:
+    build:
+      context: .
+      dockerfile: wayback/Dockerfile
+    command: python3 /app/sync.py
+    environment:
+      # Empty = all years (production behaviour)
+      ARCHIVES: ${ARCHIVES:-}
+      # For the private repos of the static years
+      GITHUB_TOKEN: ${GITHUB_TOKEN:-}
+      # WARC collections not in ARCHIVE_DIR are only downloaded from Git LFS with 1
+      ALLOW_LFS_DOWNLOAD: ${ALLOW_LFS_DOWNLOAD:-}
+      SYNC_INTERVAL: "0"
+    volumes:
+      - data:/data
+      # Local archives, used instead of the repo when <name>/archive is not empty
+      - ${ARCHIVE_DIR:-./collections}:/local-archives:ro
 
   # Capture: only started explicitly (docker compose run --rm crawler ...), normally via ./archive crawl
   crawler:
@@ -34,5 +62,4 @@ services:
       - ${CRAWL_DIR:-./work/default}:/crawls/collections/${CRAWL_COLLECTION:-tgno}
 
 volumes:
-  collections:
-  sources:
+  data:

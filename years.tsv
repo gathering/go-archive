@@ -1,0 +1,48 @@
+# Every year of the archive: where it comes from and how it is served.
+# Read by wayback/sync.py (what to fetch) and web/gen.py (nginx config and
+# landing page). Columns are separated by tabs; "-" means empty.
+#
+#   path     URL path at archive.tg.no: /<path>/
+#   type     static (files served by nginx), warc (replayed by pywb), or
+#            common (folders shared by the old sites, served at the root)
+#   repo     github.com/gathering/<repo>
+#   subdir   folder in the repo: the site root (static), or the pywb
+#            collection (warc; its last part is the collection name)
+#   url      warc: the URL /<path>/ starts at on the original site
+#   time     warc: pywb shows the capture closest to this time
+#   title    shown on the landing page
+#   exclude  static: comma-separated folders in the repo that are not served
+#            (password protected on the old server, or left out on purpose)
+path	type	repo	subdir	url	time	title	exclude
+-	common	go-archive-common	.	-	-	Folders shared by the old sites, at the root	wwwboard
+tg96	static	go-archive-tg96	.	-	-	The Gathering 1996	-
+tg97	static	go-archive-tg97	.	-	-	The Gathering 1997	-
+tg98	static	go-archive-tg98	.	-	-	The Gathering 1998	-
+tg99	static	go-archive-tg99	.	-	-	The Gathering 1999	-
+tg00	static	go-archive-tg00	.	-	-	The Gathering 1900 (TG00)	-
+tg01	static	go-archive-tg01	.	-	-	The Gathering 2001 - A Cyberspace Odyssey	lister
+tg02	static	go-archive-tg02	.	-	-	The Gathering 2002 - The Gathering: Reloaded	lister
+tg03	static	go-archive-tg03	.	-	-	The Gathering 2003	-
+tg04	static	go-archive-tg04	.	-	-	The Gathering 2004 - Rescue of fractalus	crew/game
+tg05	static	go-archive-tg05	.	-	-	The Gathering 2005 - We are the robots	-
+tg06	static	go-archive-tg06	.	-	-	The Gathering 2006 - The Dark Side of Pluto	-
+tg07	static	go-archive-tg07	.	-	-	The Gathering 2007 - Still Puzzled?	-
+tg08	static	go-archive-tg08	.	-	-	The Gathering 2008 - Optimus Prime	gallery/brukerbilder
+tg09	static	go-archive-tg09	.	-	-	The Gathering 2009 - Fire & Ice	-
+tg10	static	go-archive-tg10	.	-	-	The Gathering 2010 - Submerged	-
+tg11	static	go-archive-tg11	.	-	-	The Gathering 2011 - Partly Cloudy	-
+tg12	static	go-archive-tg12	.	-	-	The Gathering 2012 - At the end of the universe	-
+tg13	static	go-archive-tg13	.	-	-	The Gathering 2013 - Singularity	-
+tg14	static	go-archive-tg14	.	-	-	The Gathering 2014 - Transylvania	-
+tg15	static	go-archive-tg15	.	-	-	The Gathering 2015 - The future is back	-
+tg16	static	go-archive-tg16	.	-	-	The Gathering 2016 - Switched on	-
+tg17	static	go-archive-tg17	.	-	-	The Gathering 2017 - #Secrets	-
+tg18	static	go-archive-tg18	.	-	-	The Gathering 2018 - Social Reality	-
+tg19	static	go-archive-tg19	.	-	-	The Gathering 2019 - Eve	-
+tg20	static	go-archive-tg20	.	-	-	The Gathering 2020 - Online	-
+tg21	warc	go-archive-tg21	browsertrix-crawler/crawls/collections/tg21	https://www.gathering.org/tg21/	20211106	The Gathering 2021 - Escape	-
+tg22	warc	go-archive-tg22	browsertrix-crawler/tg22	https://www.gathering.org/tg22/	20221009	The Gathering 2022 - Arrival	-
+tg23	warc	go-archive-tg23	tg23	https://www.gathering.org/tg23/	20231001	The Gathering 2023	-
+tg24	warc	go-archive-tg24	tg24	https://www.gathering.org/	20240331	The Gathering 2024	-
+tg25	warc	go-archive-tgno	tgno	https://www.tg.no/	20250418	The Gathering 2025	-
+tg26	warc	go-archive-tgno	tgno	https://www.tg.no/	20260405	The Gathering 2026	-
