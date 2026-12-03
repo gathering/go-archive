@@ -3,13 +3,28 @@
 set -euo pipefail
 cd "$(dirname "$0")"
 
-# Settings from .env, but variables already set in the environment win
-if [ -f .env ]; then
-  _keep_dir=${ARCHIVE_DIR-} _keep_dir_set=${ARCHIVE_DIR+x} _keep_arch=${ARCHIVES-} _keep_arch_set=${ARCHIVES+x}
-  set -a; . ./.env; set +a
-  [ -z "$_keep_dir_set" ] || ARCHIVE_DIR=$_keep_dir
-  [ -z "$_keep_arch_set" ] || ARCHIVES=$_keep_arch
-fi
+# Settings from .env, read as docker compose reads it (KEY=VALUE lines, not
+# shell). Variables already set in the environment win.
+load_env() {
+  local line key val
+  while IFS= read -r line || [ -n "$line" ]; do
+    line=${line%$'\r'}
+    case "$line" in ''|'#'*) continue ;; esac
+    [[ $line == *=* ]] || continue
+    key=${line%%=*}; key=${key#export }; key=${key//[[:space:]]/}
+    [[ $key =~ ^[A-Za-z_][A-Za-z0-9_]*$ ]] || continue
+    val=${line#*=}
+    if [[ $val =~ ^\"([^\"]*)\"([[:space:]]+#.*)?[[:space:]]*$ ]] || [[ $val =~ ^\'([^\']*)\'([[:space:]]+#.*)?[[:space:]]*$ ]]; then
+      val=${BASH_REMATCH[1]}
+    else
+      val=${val%%[[:space:]]#*}
+      val=${val%"${val##*[![:space:]]}"}
+    fi
+    [ -n "${!key+x}" ] && continue
+    export "$key=$val"
+  done < .env
+}
+[ ! -f .env ] || load_env
 
 usage() {
   cat <<'USAGE'
@@ -52,6 +67,9 @@ resolve_config() {
   CONF_COLLECTION=$(awk '$1 == "collection:" {print $2; exit}' "browsertrix-crawler/configs/$CONF_REL")
   [ -n "$CONF_COLLECTION" ] || die "no 'collection:' set in $CONF_REL"
 }
+
+# Crawl dirs under work/, newest first, one per line (names may hold spaces)
+list_crawls() { ls -dt work/*/ 2>/dev/null || true; }
 
 # Newest crawler state file of a crawl dir (written by the crawler under crawls/)
 latest_state() { ls -t "$1"/crawls/*.yaml 2>/dev/null | head -1 || true; }
@@ -187,6 +205,8 @@ cmd_crawl() {
     esac
   done
   resolve_config "$config"
+  # The label is part of the crawl dir's name
+  [[ $label =~ ^[A-Za-z0-9._-]+$ ]] || die "--label may only hold letters, digits, '.', '_' and '-': $label"
 
   local dir="work/$(date +%Y%m%d-%H%M)-$label"
   [ ! -e "$dir" ] || die "$dir already exists"
@@ -213,9 +233,9 @@ cmd_resume() {
 
   if [ -z "$dir" ]; then
     local d
-    for d in $(ls -dt work/*/ 2>/dev/null); do
+    while IFS= read -r d; do
       if [ -f "$d/crawl-params.txt" ] && [ "$(crawl_state "$d")" = unfinished ]; then dir=${d%/}; break; fi
-    done
+    done < <(list_crawls)
     [ -n "$dir" ] || die "no unfinished crawl found in work/, see ./archive crawl status"
     echo "Resuming the newest unfinished crawl: $dir"
   fi
@@ -262,7 +282,7 @@ cmd_status() {
   fi
   local any=0
   printf '%-34s %-11s %s\n' CRAWL STATE "FINISHED/QUEUED/PENDING/FAILED"
-  for d in $(ls -dt work/*/ 2>/dev/null); do
+  while IFS= read -r d; do
     d=${d%/}; any=1
     state=$(latest_state "$d")
     if [ -n "$state" ]; then
@@ -271,7 +291,7 @@ cmd_status() {
     else
       printf '%-34s %-11s\n' "$d" no-state
     fi
-  done
+  done < <(list_crawls)
   [ "$any" = 1 ] || echo "(no crawls in work/)"
 }
 
@@ -303,9 +323,16 @@ cmd_publish() {
 
   local dest="$ARCHIVE_DIR/$collection/archive"
   mkdir -p "$dest"
+  local warcs=() w copied=0 skipped=0
+  shopt -s nullglob; warcs=("$dir"/archive/*.warc.gz); shopt -u nullglob
+  [ ${#warcs[@]} -gt 0 ] || die "no WARC files in $dir/archive"
   echo "Copying WARCs from $dir/archive to $dest"
-  # -n: never overwrite an existing WARC
-  cp -vn "$dir"/archive/*.warc.gz "$dest"/
+  # Never overwrite an existing WARC. Checked per file: cp -n exits 1 on macOS
+  # when it skips one, which would stop the script here.
+  for w in "${warcs[@]}"; do
+    if [ -e "$dest/$(basename "$w")" ]; then skipped=$((skipped + 1)); else cp "$w" "$dest/"; copied=$((copied + 1)); fi
+  done
+  echo "WARCs: $copied copied, $skipped already there"
 
   # Crawl record: the crawler's own state file (config + finished urls), the page
   # lists, and record.json (what those do not say). Indexes are not copied,
