@@ -1,0 +1,151 @@
+# Every year of the archive: where it comes from and how it is served.
+# Read through years.py by wayback/sync.py (what to fetch) and web/gen.py (the
+# nginx config and the landing page).
+#
+# Each year:
+#   path     URL path at archive.tg.no: /<path>/
+#   title    shown on the landing page
+#   type     static: the old site's files, served by nginx
+#            warc:   a web archive, replayed by pywb
+#   repo     github.com/gathering/<repo>. Default for static: go-archive-<path>
+#   exclude  static: folders of the repo that are not served (password
+#            protected on the old server, or left out on purpose)
+#   collection  warc: the pywb collection folder in the repo. Its last part is
+#               the collection's name; years can share a collection
+#   url      warc: the URL /<path>/ starts at on the original site
+#   time     warc: pywb shows the capture closest to this time (YYYYMMDD...)
+
+# The folders the old sites shared, served at the root (/pics/, /espresso/ ...)
+common:
+  repo: go-archive-common
+  exclude: [wwwboard]
+
+years:
+  - path: tg96
+    title: The Gathering 1996
+    type: static
+  - path: tg97
+    title: The Gathering 1997
+    type: static
+  - path: tg98
+    title: The Gathering 1998
+    type: static
+  - path: tg99
+    title: The Gathering 1999
+    type: static
+  - path: tg00
+    title: The Gathering 1900 (TG00)
+    type: static
+  - path: tg01
+    title: The Gathering 2001 - A Cyberspace Odyssey
+    type: static
+    exclude: [lister]
+  - path: tg02
+    title: "The Gathering 2002 - The Gathering: Reloaded"
+    type: static
+    exclude: [lister]
+  - path: tg03
+    title: The Gathering 2003
+    type: static
+  - path: tg04
+    title: The Gathering 2004 - Rescue of fractalus
+    type: static
+    exclude: [crew/game]
+  - path: tg05
+    title: The Gathering 2005 - We are the robots
+    type: static
+  - path: tg06
+    title: The Gathering 2006 - The Dark Side of Pluto
+    type: static
+  - path: tg07
+    title: "The Gathering 2007 - Still Puzzled?"
+    type: static
+  - path: tg08
+    title: The Gathering 2008 - Optimus Prime
+    type: static
+    # Visitors' photos: left out
+    exclude:
+      - gallery/brukerbilder
+      - gallery/albums/brukerbilder
+      - gallery/cache/brukerbilder
+      - gallery/cache/the-gathering-2008/brukerbilder
+      - gallery/the-gathering-2008/brukerbilder
+      - gallery/the-gathering-2008/image/97/brukerbilder
+  - path: tg09
+    title: "The Gathering 2009 - Fire & Ice"
+    type: static
+  - path: tg10
+    title: The Gathering 2010 - Submerged
+    type: static
+  - path: tg11
+    title: The Gathering 2011 - Partly Cloudy
+    type: static
+  - path: tg12
+    title: The Gathering 2012 - At the end of the universe
+    type: static
+  - path: tg13
+    title: The Gathering 2013 - Singularity
+    type: static
+  - path: tg14
+    title: The Gathering 2014 - Transylvania
+    type: static
+  - path: tg15
+    title: The Gathering 2015 - The future is back
+    type: static
+  - path: tg16
+    title: The Gathering 2016 - Switched on
+    type: static
+  - path: tg17
+    title: "The Gathering 2017 - #Secrets"
+    type: static
+  - path: tg18
+    title: The Gathering 2018 - Social Reality
+    type: static
+  - path: tg19
+    title: The Gathering 2019 - Eve
+    type: static
+  - path: tg20
+    title: The Gathering 2020 - Online
+    type: static
+  - path: tg21
+    title: The Gathering 2021 - Escape
+    type: warc
+    repo: go-archive-tg21
+    collection: browsertrix-crawler/crawls/collections/tg21
+    url: https://www.gathering.org/tg21/
+    time: "20211106"
+  - path: tg22
+    title: The Gathering 2022 - Arrival
+    type: warc
+    repo: go-archive-tg22
+    collection: browsertrix-crawler/tg22
+    url: https://www.gathering.org/tg22/
+    time: "20221009"
+  - path: tg23
+    title: The Gathering 2023
+    type: warc
+    repo: go-archive-tg23
+    collection: tg23
+    url: https://www.gathering.org/tg23/
+    time: "20231001"
+  - path: tg24
+    title: The Gathering 2024
+    type: warc
+    repo: go-archive-tg24
+    collection: tg24
+    url: https://www.gathering.org/
+    time: "20240331"
+  - path: tg25
+    title: The Gathering 2025
+    type: warc
+    repo: go-archive-tgno
+    collection: tgno
+    url: https://www.tg.no/
+    time: "20250418"
+  - path: tg26
+    title: The Gathering 2026
+    type: warc
+    repo: go-archive-tgno
+    collection: tgno
+    url: https://www.tg.no/
+    time: "20260405"

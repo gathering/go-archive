@@ -2,7 +2,7 @@
 # (copy env.example), see that file for ARCHIVE_DIR, ARCHIVES and GITHUB_TOKEN.
 #
 # The same three parts as archive.tg.no: web (nginx) in front, pywb behind it,
-# and sync filling the data volume from the repos in years.tsv.
+# and sync filling the data volume from the repos in years.yaml.
 services:
   # http://localhost:8080: the landing page, the static years, and pywb behind /all/
   web:

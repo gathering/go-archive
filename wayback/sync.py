@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Fill the archive's data folder from the repos listed in years.tsv.
+"""Fill the archive's data folder from the repos listed in years.yaml.
 
 Each round, for every repo in the table:
 
@@ -18,7 +18,7 @@ keeps being served.
 
 Environment:
   DATA_DIR            the data folder (default /data)
-  YEARS_FILE          the table (default /app/years.tsv)
+  YEARS_FILE          the table (default /app/years.yaml)
   ARCHIVE_GIT_BASE    where the repos are (default https://github.com/gathering)
   GITHUB_TOKEN        read-only token for the private repos (optional)
   ARCHIVES            only sync these paths or collection names, space
@@ -44,7 +44,7 @@ import time
 import urllib.parse
 
 DATA = os.environ.get("DATA_DIR", "/data")
-YEARS_FILE = os.environ.get("YEARS_FILE", "/app/years.tsv")
+YEARS_FILE = os.environ.get("YEARS_FILE", "/app/years.yaml")
 GIT_BASE = os.environ.get("ARCHIVE_GIT_BASE", "https://github.com/gathering").rstrip("/")
 TOKEN = os.environ.get("GITHUB_TOKEN", "").strip()
 ONLY = os.environ.get("ARCHIVES", "").split()
@@ -63,7 +63,7 @@ MAX_SIZE = 5 * 1024 * 1024
 NEWS_DIR = re.compile(rb"^(en|no)/news/[0-9]+/[0-9]+$")
 # Raise when export_tree writes something different from the same commit, so
 # every static year is exported again
-EXPORT_VERSION = "2"
+EXPORT_VERSION = "3"
 # Seconds a git command may take: a stalled connection must not stop the loop
 TIMEOUT = 3600
 TIMEOUT_LFS = 4 * 3600
@@ -80,20 +80,10 @@ class Failed(Exception):
 # --- the table -------------------------------------------------------------
 
 def read_years(path):
-    rows = []
-    with open(path, encoding="utf-8") as f:
-        header = None
-        for line in f:
-            line = line.rstrip("\n")
-            if not line or line.startswith("#"):
-                continue
-            cols = [c.strip() for c in line.split("\t")]
-            if header is None:
-                header = cols
-                continue
-            row = {k: ("" if v == "-" else v) for k, v in zip(header, cols)}
-            rows.append(row)
-    return rows
+    """years.yaml, through years.py next to it"""
+    sys.path.insert(0, os.path.dirname(os.path.abspath(path)))
+    import years
+    return years.load(path)
 
 
 def units(rows):
@@ -105,16 +95,16 @@ def units(rows):
             u = out.setdefault(("warc", name), {"kind": "warc", "name": name, "repo": r["repo"],
                                                 "subdir": r["subdir"].strip("/"), "paths": []})
             if u["repo"] != r["repo"] or u["subdir"] != r["subdir"].strip("/"):
-                raise SystemExit(f"years.tsv: collection {name} comes from two places")
+                raise SystemExit(f"years.yaml: collection {name} comes from two places")
             u["paths"].append(r["path"])
         elif r["type"] in ("static", "common"):
             name = r["path"] or "_common"
-            excludes = [e.strip().strip("/").encode() for e in r.get("exclude", "").split(",") if e.strip()]
+            excludes = [e.encode() for e in r["exclude"]]
             out[("static", name)] = {"kind": "static", "name": name, "repo": r["repo"],
                                      "subdir": r["subdir"].strip("/").strip("."), "paths": [name],
                                      "exclude": excludes}
         else:
-            raise SystemExit(f"years.tsv: unknown type {r['type']!r} for {r['path']}")
+            raise SystemExit(f"years.yaml: unknown type {r['type']!r} for {r['path']}")
     return list(out.values())
 
 
@@ -343,22 +333,19 @@ def export_tree(bare, commit, subdir, out, excludes):
         if kind != b"blob":
             counts["submodule"] = counts.get("submodule", 0) + 1
             continue
-        if mode == b"120000":
-            # Links are never written: a repo could point one outside its year
-            counts["link"] = counts.get("link", 0) + 1
-            continue
         # The clone has no blobs of MAX_SIZE and over, so git cannot tell their size
         ok, why = keep(path, int(size) if size.isdigit() else MAX_SIZE, excludes)
         if not ok:
             counts[why] = counts.get(why, 0) + 1
             continue
-        entries.append((oid.decode(), path))
+        entries.append((mode, oid.decode(), path))
 
     root = os.fsencode(out)
+    links = []
     cat = subprocess.Popen(["git", "cat-file", "--batch"], cwd=bare, env=env,
                            stdin=subprocess.PIPE, stdout=subprocess.PIPE)
     try:
-        for oid, path in entries:
+        for mode, oid, path in entries:
             cat.stdin.write(oid.encode() + b"\n")
             cat.stdin.flush()
             header = cat.stdout.readline().split()
@@ -368,13 +355,49 @@ def export_tree(bare, commit, subdir, out, excludes):
             cat.stdout.read(1)
             dest = os.path.join(root, path)
             os.makedirs(os.path.dirname(dest), exist_ok=True)
+            if mode == b"120000":
+                links.append((dest, data))  # made when every file is in place
+                continue
             with open(dest, "wb") as f:
                 f.write(data)
             counts["kept"] += 1
     finally:
         cat.stdin.close()
         cat.wait()
+    for k, v in make_links(root, links).items():
+        counts[k] = counts.get(k, 0) + v
     counts["news redirects"] = write_news_redirects(root)
+    return counts
+
+
+def make_links(root, links):
+    """Make the repo's symlinks (tg08's gallery thumbnails, for one), then remove
+    every link that does not end on a file or folder inside the year. Checked on
+    the finished tree, so a link through another link is caught too."""
+    counts = {"kept": 0}
+    for dest, target in links:
+        if not target.startswith(b"/"):
+            os.symlink(target, dest)
+    inside = os.path.realpath(root) + b"/"
+    removed = True
+    while removed:  # removing one link can leave another pointing at nothing
+        removed = False
+        for dest, target in links:
+            if not os.path.islink(dest):
+                continue
+            try:
+                # strict: every part of the path must exist, as for the kernel
+                real = os.path.realpath(dest, strict=True)
+            except OSError:
+                real = b""
+            if not real.startswith(inside):
+                os.remove(dest)
+                removed = True
+    for dest, target in links:
+        if os.path.islink(dest):
+            counts["kept"] += 1
+        else:
+            counts["link outside or broken"] = counts.get("link outside or broken", 0) + 1
     return counts
 
 
@@ -452,7 +475,7 @@ def prune(all_units):
             if n.startswith(".") or (kind, n) in names:
                 continue
             p = os.path.join(d, n)
-            log(f"{n}: not in years.tsv any more, removing")
+            log(f"{n}: not in years.yaml any more, removing")
             os.remove(p) if os.path.islink(p) else shutil.rmtree(p)
             st = os.path.join(DATA, "state", f"{kind}-{n}")
             if os.path.exists(st):
@@ -466,7 +489,7 @@ def prune(all_units):
             shutil.rmtree(os.path.join(versions, v), ignore_errors=True)
     for r in os.listdir(os.path.join(DATA, "repos")):
         if r not in repos:
-            log(f"repos/{r}: not in years.tsv any more, removing")
+            log(f"repos/{r}: not in years.yaml any more, removing")
             shutil.rmtree(os.path.join(DATA, "repos", r), ignore_errors=True)
 
 

@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
-"""Make the nginx config and the landing page from years.tsv.
+"""Make the nginx config and the landing page from years.yaml.
 
-    gen.py <years.tsv> <web dir> <out dir>
+    gen.py <years.yaml> <web dir> <out dir>
 
 Writes <out>/default.conf and <out>/html/{index,404,410}.html. Run when the
 image is built (web/Dockerfile).
@@ -26,17 +26,10 @@ PAGES = "/usr/share/nginx/html"
 
 
 def read_years(path):
-    rows, header = [], None
-    for line in open(path, encoding="utf-8"):
-        line = line.rstrip("\n")
-        if not line or line.startswith("#"):
-            continue
-        cols = [c.strip() for c in line.split("\t")]
-        if header is None:
-            header = cols
-            continue
-        rows.append({k: ("" if v == "-" else v) for k, v in zip(header, cols)})
-    return rows
+    """years.yaml, through years.py next to it"""
+    sys.path.insert(0, os.path.dirname(os.path.abspath(path)))
+    import years
+    return years.load(path)
 
 
 def snippet(web, name, indent):
@@ -110,7 +103,7 @@ def config(rows, web):
                   f'    location ^~ /{c}/ {{ if ($request_uri ~ "^/{c}/(.*)$") {{ return 301 /all/$1; }} return 404; }}\n')
 
     common = snippet(web, "_common", "        ")
-    out = f"""# Made from years.tsv by web/gen.py when the image is built. Do not edit.
+    out = f"""# Made from years.yaml by web/gen.py when the image is built. Do not edit.
 
 map $http_x_forwarded_proto $archive_proto {{
     default $http_x_forwarded_proto;

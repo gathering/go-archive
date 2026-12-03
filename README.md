@@ -15,7 +15,7 @@ Built on the [Webrecorder](https://github.com/webrecorder) tools:
 
 This repo is the **tooling**. The archives themselves live in separate repos,
 one per year, for example [go-archive-tgno](https://github.com/gathering/go-archive-tgno)
-for tg.no (WARC files in Git LFS). [`years.tsv`](years.tsv) lists every year:
+for tg.no (WARC files in Git LFS). [`years.yaml`](years.yaml) lists every year:
 its repo, and for the WARC years the URL and time a visit starts at.
 
 ## Quick start
@@ -38,7 +38,7 @@ cp env.example .env     # then edit, see below
 
 A collection with a non-empty `ARCHIVE_DIR/<name>/archive` is served from
 there, so a new crawl can be checked before it is pushed. Everything else is
-fetched from the repo `years.tsv` names, into the Docker volume `data`; later
+fetched from the repo `years.yaml` names, into the Docker volume `data`; later
 runs fetch only repos that changed. WARC files from GitHub count against the
 org's Git LFS quota (tgno alone is several GB), so locally a WARC year is only
 downloaded with `ALLOW_LFS_DOWNLOAD=1`. Otherwise its line in the log says so.
@@ -128,15 +128,7 @@ Options are documented in the
 
 ## Adding a year
 
-A new year is one line in `years.tsv`. For TG27 on tg.no:
-
-```
-tg27	warc	go-archive-tgno	tgno	https://www.tg.no/	20270328	The Gathering 2027	-
-```
-
-`time` is when a visit to `/tg27` starts: pywb shows the capture closest to it.
-Pick a crawl during or right after the event. Merge to `main`, then deploy the
-new image tags.
+One entry in `years.yaml`, see [docs/adding-a-year.md](docs/adding-a-year.md).
 
 ## How the archive service works
 
@@ -146,13 +138,13 @@ Three parts, the same locally (`docker-compose.yml`) and on archive.tg.no:
   data volume, and `/all/` and `/static/` passed to pywb. `/tgYY/...` of a WARC
   year redirects to `/all/<time>/<url>`, and pywb's old links
   (`/tgno/<time>/<url>`, `/tg24/<time>/<url>`) to the same under `/all/`. Its
-  config and landing page are made from `years.tsv` by `web/gen.py` when the
+  config and landing page are made from `years.yaml` by `web/gen.py` when the
   image is built. Rules from the old server, for one year each, are in
   `web/years/`.
 - **pywb** (`wayback/Dockerfile`, uwsgi): replays the WARC years from the data
   volume. Collection `all` searches every collection.
 - **sync** (the pywb image, `python3 /app/sync.py`): fills the data volume from
-  the repos in `years.tsv` and builds the WARC indexes. It reads a repo only
+  the repos in `years.yaml` and builds the WARC indexes. It reads a repo only
   when its newest commit or the year's rules changed. Static years leave out
   videos, sound, archives and PHP, which web answers with 410, and any other
   file of 5MB or more, which is a 404. See the top

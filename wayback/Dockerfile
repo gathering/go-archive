@@ -7,7 +7,7 @@ RUN apt-get update \
   && apt-get install -y --no-install-recommends git git-lfs ca-certificates \
   && rm -rf /var/lib/apt/lists/*
 
-COPY ./wayback/uwsgi.ini ./wayback/config.yaml ./wayback/sync.py ./years.tsv /app/
+COPY ./wayback/uwsgi.ini ./wayback/config.yaml ./wayback/sync.py ./years.yaml ./years.py /app/
 
 # Runs as any user, also with a read-only root filesystem. The image's
 # /docker-entrypoint.sh is not used: it needs root for useradd and su.

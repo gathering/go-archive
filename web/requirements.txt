@@ -1,0 +1,2 @@
+# For web/gen.py, in the image build (web/Dockerfile)
+PyYAML==6.0.4
