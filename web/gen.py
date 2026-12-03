@@ -190,13 +190,14 @@ PAGE = """<!doctype html>
   body {{ margin: 0; background: #212529; color: #f8f9fa; font: 16px/1.5 system-ui, -apple-system, "Segoe UI", Roboto, sans-serif; }}
   main {{ max-width: 46rem; margin: 0 auto; padding: 1rem; }}
   h1 {{ font-size: 2rem; font-weight: 500; margin: 1rem 0; }}
+  .logo {{ display: block; margin: 2rem 0 .5rem; }}
+  .logo img {{ display: block; width: 100%; max-width: 20rem; height: auto; }}
   p {{ color: #ced4da; }}
   a {{ color: #8ab4f8; }}
   ul {{ list-style: none; margin: 0; padding: 0; border: 1px solid #495057; border-radius: .25rem; }}
-  li a {{ display: flex; justify-content: space-between; gap: 1rem; padding: .75rem 1.25rem; color: #212529; background: #fff; text-decoration: none; border-bottom: 1px solid #dee2e6; }}
+  li a {{ display: block; padding: .75rem 1.25rem; color: #212529; background: #fff; text-decoration: none; border-bottom: 1px solid #dee2e6; }}
   li:last-child a {{ border-bottom: 0; }}
   li a:hover, li a:focus {{ background: #e9ecef; }}
-  li small {{ color: #6c757d; white-space: nowrap; }}
 </style>
 </head>
 <body>
@@ -211,9 +212,10 @@ PAGE = """<!doctype html>
 def landing(rows):
     items = []
     for r in sorted((r for r in rows if r["type"] in ("static", "warc")), key=year_key, reverse=True):
-        kind = "web archive" if r["type"] == "warc" else "copy of the site"
-        items.append(f'<li><a href="/{r["path"]}/">{html.escape(r["title"])} <small>{kind}</small></a></li>')
-    body = ("<h1>The Gathering - Archive</h1>\n"
+        items.append(f'<li><a href="/{r["path"]}/">{html.escape(r["title"])}</a></li>')
+    body = ('<a class="logo" href="/"><img src="/_archive/tglogo-color.png" width="996" height="219" '
+            'alt="The Gathering"></a>\n'
+            "<h1>Archive</h1>\n"
             "<p>The websites of The Gathering, from 1996 to today.</p>\n"
             "<ul>\n" + "\n".join(items) + "\n</ul>")
     return PAGE.format(title="The Gathering - The Archive", body=body)

@@ -10,3 +10,5 @@ FROM nginx/nginx-unprivileged:1.30-alpine@sha256:00dd7b9d89a7683b2681184cbaa9535
 COPY --from=gen /out/default.conf /etc/nginx/conf.d/default.conf
 COPY --from=gen /out/html/ /usr/share/nginx/html/
 COPY web/pywb.conf /etc/nginx/pywb.conf
+# From gathering/tgno-frontend, public/images/tglogo-color.png
+COPY web/tglogo-color.png /usr/share/nginx/html/
