@@ -49,7 +49,7 @@ services:
 
   # Capture: only started explicitly (docker compose run --rm crawler ...), normally via ./archive crawl
   crawler:
-    image: webrecorder/browsertrix-crawler:1.15.4@sha256:261da066ea1a581558ca99b77e7a70a7183e73865f77b832c1823d816a6c75f0
+    image: webrecorder/browsertrix-crawler:1.15.5@sha256:5cc6c163ed973513fe7a6d7890ef58e961638ddd0b73696126c6b840bcd0f843
     profiles: [crawl]
     command: crawl --config /app/configs/${CRAWL_COLLECTION:-tgno}.yaml
     # Live view of a running crawl, see ./archive crawl --watch. Only published
