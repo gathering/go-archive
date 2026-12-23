@@ -6,7 +6,7 @@ RUN pip install --no-cache-dir -r /src/requirements.txt
 COPY web/ /src/web/
 RUN python3 /src/web/gen.py /src/years.yaml /src/web /out
 
-FROM nginx/nginx-unprivileged:1.31-alpine@sha256:2f67b750ab262c5821e067286dd0dc1adaee0ee8418fbe4956e751ac614b668a
+FROM nginx/nginx-unprivileged:1.31-alpine@sha256:0f745d7ec5cb09d75655840bbb697623f07feff3a35c5d9125c2275639c5bf55
 COPY --from=gen /out/default.conf /etc/nginx/conf.d/default.conf
 COPY --from=gen /out/html/ /usr/share/nginx/html/
 COPY web/pywb.conf /etc/nginx/pywb.conf
