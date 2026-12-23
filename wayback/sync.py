@@ -42,6 +42,7 @@ import shutil
 import signal
 import subprocess
 import sys
+import tempfile
 import time
 import urllib.parse
 
@@ -73,6 +74,11 @@ EXPORT_VERSION = "3"
 # Seconds a git command may take: a stalled connection must not stop the loop
 TIMEOUT = 3600
 TIMEOUT_LFS = 4 * 3600
+
+
+# This round's folder for half-done work, on the volume so that moving from it is
+# a rename. Set by one_round.
+scratch = ""
 
 
 def log(msg):
@@ -297,7 +303,7 @@ def init_checkout(repo_dir, url, sparse):
     existing folder: the WARCs stay in place, and the LFS store in .git/lfs is
     kept, so a repair downloads nothing again."""
     git_dir = os.path.join(repo_dir, ".git")
-    lfs, kept = os.path.join(git_dir, "lfs"), os.path.join(DATA, "tmp", "lfs-kept")
+    lfs, kept = os.path.join(git_dir, "lfs"), os.path.join(scratch, "lfs-kept")
     shutil.rmtree(kept, ignore_errors=True)
     if os.path.isdir(lfs):
         os.replace(lfs, kept)
@@ -314,7 +320,7 @@ def init_checkout(repo_dir, url, sparse):
 
 def build_index(u, archive):
     """Index the WARC files in a scratch collection, then move the index into place."""
-    work = os.path.join(DATA, "tmp", f"index-{u['name']}")
+    work = os.path.join(scratch, f"index-{u['name']}")
     shutil.rmtree(work, ignore_errors=True)
     os.makedirs(os.path.join(work, "collections", u["name"], "indexes"))
     os.symlink(os.path.abspath(archive), os.path.join(work, "collections", u["name"], "archive"))
@@ -505,7 +511,7 @@ def sync_static(u):
     rules = static_rules(u)
     if st.get("commit") == head and st.get("rules") == rules and os.path.isdir(link):
         return f"unchanged ({head[:12]})"
-    bare = os.path.join(DATA, "tmp", f"{u['name']}.git")
+    bare = os.path.join(scratch, f"{u['name']}.git")
     shutil.rmtree(bare, ignore_errors=True)
     run(["git", "clone", "--quiet", "--bare", "--depth", "1", f"--filter=blob:limit={MAX_SIZE_LARGE}",
          f"{GIT_BASE}/{u['repo']}", bare])
@@ -555,8 +561,24 @@ def prune(all_units):
             shutil.rmtree(os.path.join(DATA, "repos", r), ignore_errors=True)
 
 
+def new_scratch():
+    """Remove what earlier rounds left in tmp/, and return a new folder there.
+    What cannot be removed is logged and tried again next round: it must not
+    stop the sync, and nothing in the new folder can collide with it."""
+    tmp = os.path.join(DATA, "tmp")
+    for n in os.listdir(tmp):
+        p = os.path.join(tmp, n)
+        shutil.rmtree(p, ignore_errors=True)  # as much as possible
+        try:
+            if os.path.lexists(p):  # again, for the reason
+                shutil.rmtree(p) if os.path.isdir(p) and not os.path.islink(p) else os.remove(p)
+        except OSError as e:
+            log(f"tmp/{n}: left over from an earlier round and cannot be removed: {e}")
+    return tempfile.mkdtemp(prefix="round-", dir=tmp)
+
+
 def one_round():
-    global token_rejected
+    global token_rejected, scratch
     token_rejected = False  # GitHub may have turned it down only for a moment
     all_units = units(read_years(YEARS_FILE))
     for d in ("collections", "static/.versions", "repos", "state", "tmp"):
@@ -567,8 +589,7 @@ def one_round():
     except BlockingIOError:
         log("another sync is running, skipping this round")
         return True
-    shutil.rmtree(os.path.join(DATA, "tmp"), ignore_errors=True)
-    os.makedirs(os.path.join(DATA, "tmp"))
+    scratch = new_scratch()
     ok, done, failed, round_started = True, 0, 0, time.monotonic()
     for u in all_units:
         if not wanted(u):
