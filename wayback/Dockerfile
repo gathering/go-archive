@@ -1,6 +1,6 @@
 # One image for pywb (the default command) and for the sync
 # (command: python3 /app/sync.py).
-FROM webrecorder/pywb:2.11.1@sha256:a54389fc776f329660abe1b54d09caf16e7f4643344c0d2684f782b9dd0e5e19
+FROM webrecorder/pywb:2.12.0@sha256:1e810e67546eb775fed497d708c689eb7cef49e80c7fb43730a66bde3d046999
 
 # git and git-lfs for sync.py
 RUN apt-get update \
